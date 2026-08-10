@@ -8,7 +8,11 @@ const errorHandler = require('./middleware/errorHandler');
 
 const app = express();
 
-app.use(cors());
+if (!process.env.CORS_ORIGIN) {
+  throw new Error('CORS_ORIGIN environment variable is required');
+}
+
+app.use(cors({ origin: process.env.CORS_ORIGIN }));
 app.use(express.json());
 
 app.get('/api/health', (req, res) => {

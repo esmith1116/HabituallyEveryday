@@ -7,6 +7,7 @@ async function startTestDb() {
   mongod = await MongoMemoryServer.create();
   process.env.MONGODB_URI = mongod.getUri();
   process.env.JWT_SECRET = 'test-secret';
+  process.env.CORS_ORIGIN = 'http://localhost:5173';
   await mongoose.connect(process.env.MONGODB_URI);
 }
 
