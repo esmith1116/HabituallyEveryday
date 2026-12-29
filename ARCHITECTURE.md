@@ -12,24 +12,21 @@ flowchart LR
         R["React SPA<br/>(Vite build)"]
     end
 
-    subgraph Vercel["Vercel — static hosting"]
-        R
-    end
-
-    subgraph Railway["Railway — Node runtime"]
-        E["Express API"]
+    subgraph Vercel["Vercel — one project, one origin"]
+        S["Static files<br/>(client/dist)"]
+        E["Express API<br/>(serverless function)"]
     end
 
     subgraph Atlas["MongoDB Atlas"]
         DB[("users · habits · entries")]
     end
 
-    R -- "fetch + JWT<br/>(api.js, one call site)" --> E
+    S -- "serves the app" --> R
+    R -- "fetch /api + JWT<br/>(api.js, one call site)" --> E
     E -- "mongoose" --> DB
-    E -. "CORS_ORIGIN allow-lists<br/>the Vercel origin" .-> R
 ```
 
-Two independently deployed services, no server-side rendering, no shared process. The frontend never talks to MongoDB directly — every read and write goes through the Express API, and every API call in the frontend goes through one function.
+One deployment holding a static frontend and a serverless API, with no server-side rendering. The frontend never talks to MongoDB directly — every read and write goes through the Express API, and every API call in the frontend goes through one function.
 
 ## Tech stack
 
@@ -40,7 +37,7 @@ Two independently deployed services, no server-side rendering, no shared process
 | Database | MongoDB Atlas | Document shape matches the domain (a habit owning a list of check-ins) without join overhead |
 | Auth | bcryptjs + jsonwebtoken | Self-issued JWT, not OAuth — no third-party identity provider involved |
 | Testing | `node:test` + Supertest + `mongodb-memory-server` | Node 24 ships a capable built-in test runner; skips an extra framework dependency |
-| Hosting | Vercel (frontend) + Railway (backend) | Static hosting for the SPA, a persistent Node process for the API |
+| Hosting | Vercel (frontend and backend) | One deploy and one origin for the SPA and the API |
 
 ## Data model
 
@@ -129,16 +126,22 @@ App
 
 ## Deployment
 
+The frontend and the API deploy together as one Vercel project, `habituallyeveryday-frontend`.
+
 | | Frontend | Backend |
 |---|---|---|
-| Host | Vercel | Railway |
-| Stable URL | `habituallyeveryday-frontend-esmith1116s-projects.vercel.app` | `habitually-everyday-backend-production.up.railway.app` |
-| Deploy method | `vercel deploy --prod` (direct upload) | `railway up` (direct upload) |
-| Env vars | `VITE_API_BASE_URL` | `MONGODB_URI`, `JWT_SECRET`, `CORS_ORIGIN`, `PORT` (Railway-injected) |
+| Runs as | Static files from `client/dist` | Serverless function, `api/index.js` |
+| Stable URL | `habituallyeveryday-frontend-esmith1116s-projects.vercel.app` | Same origin, under `/api` |
+| Env vars | None (`VITE_API_BASE_URL` stays unset, so `api.js` uses `/api`) | `MONGODB_URI`, `JWT_SECRET`, `CORS_ORIGIN` |
+
+Deploy both with `vercel deploy --prod` from the **repository root**.
 
 Notes for anyone touching this later:
 
-- **Neither service auto-deploys on git push yet.** Both platforms' GitHub App integrations were never authorized on this account, so deploys are direct-upload via CLI (`railway up` / `vercel deploy --prod`) rather than triggered by `git push`. Connecting GitHub later (Settings → Source on Railway, Git Providers on Vercel) would restore auto-deploy.
-- **Vercel's stable alias, not a per-deploy URL.** Every `vercel deploy --prod` mints a new hashed URL; the alias above always points at the latest one. `CORS_ORIGIN` on the backend is pinned to that stable alias for this reason — pinning it to a hashed URL would break after the next frontend deploy.
-- **Atlas Network Access must allow `0.0.0.0/0`.** Railway's outbound IP isn't fixed or knowable in advance, so the usual single-IP allowlist doesn't work for a PaaS deploy. The app's real access boundary is the JWT + per-user ownership scoping, not network-level IP restriction.
-- **`PORT` always comes from the environment with a local fallback** (`process.env.PORT || 5000`) — Railway assigns its own port at runtime; hardcoding one would have broken the deploy.
+- **Never deploy from `client/`.** That folder can be linked to the same Vercel project, and deploying it would replace the live site with a frontend that has no API.
+- **`vercel.json` does the routing.** `/api/*` goes to the function; every other path falls back to `index.html` so React Router can handle it.
+- **The function reuses its database connection.** `api/index.js` keeps one Mongoose connection for as long as an instance stays warm, and retries on the next request if connecting fails.
+- **`server.js` is for local development.** It runs the same Express app as a normal Node process, on `PORT` or 5000. Locally, set `VITE_API_BASE_URL=http://localhost:5000/api` in `client/.env`.
+- **No auto-deploy on git push yet.** Deploys are direct uploads through the Vercel CLI. Connecting the GitHub repo in the Vercel project settings would enable it.
+- **`CORS_ORIGIN` is pinned to the stable alias.** The site calls its own origin, so it doesn't depend on CORS, but `app.js` still requires the variable and uses it to limit which other sites can call the API from a browser.
+- **Atlas Network Access must allow `0.0.0.0/0`.** Outbound IPs for the function aren't fixed by default, so a single-IP allowlist doesn't work. Database access is protected by the connection credential and TLS; user data is protected by the JWT and per-user ownership scoping.

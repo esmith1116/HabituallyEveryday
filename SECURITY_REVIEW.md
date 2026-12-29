@@ -57,6 +57,6 @@ No `algorithms: ['HS256']` option. Modern `jsonwebtoken` blocks the classic `alg
 
 ## Accepted risk, not a gap
 
-**MongoDB Atlas Network Access allows `0.0.0.0/0`.** Railway's outbound IP isn't fixed or knowable in advance, so a PaaS deployment can't use a single-IP allowlist. The database's actual access boundary is the connection credential (a strong, Atlas-generated password) plus TLS — not network-level IP restriction. This is documented in `ARCHITECTURE.md` as a deliberate deployment tradeoff, not an oversight.
+**MongoDB Atlas Network Access allows `0.0.0.0/0`.** Vercel's outbound IPs aren't fixed by default, so a serverless deployment can't use a single-IP allowlist. The database's actual access boundary is the connection credential (a strong, Atlas-generated password) plus TLS — not network-level IP restriction. This is documented in `ARCHITECTURE.md` as a deliberate deployment tradeoff, not an oversight.
 
 **JWTs can't be revoked before they expire (7 days).** Logout clears the token client-side only; a stolen token remains valid until it naturally expires. This is the standard tradeoff of stateless JWT auth — the alternative (a server-side token blacklist or session store) would add real infrastructure for a habit tracker's threat model. Worth knowing, not worth building around here.
