@@ -1,0 +1,8 @@
+.env
+.env.*
+client/.env
+client/.env.*
+node_modules
+client/node_modules
+client/dist
+tests
